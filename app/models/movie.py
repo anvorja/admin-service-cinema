@@ -19,6 +19,16 @@ class MovieStatus(str, enum.Enum):
     ENDED = "ended"
 
 
+def check_image_url(url: str) -> str:
+    if urlparse(url).scheme != "https":
+        raise ValueError("la imagen debe usar HTTPS")
+    if not url.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
+        raise ValueError("la imagen debe ser jpg, jpeg, png o webp")
+    if len(url) > 1000:
+        raise ValueError("la dirección de la imagen es demasiado larga")
+    return url
+
+
 class Movie(BaseModel):
     __tablename__ = "movies"
 
@@ -51,14 +61,7 @@ class Movie(BaseModel):
 
     @validates("poster_url", "backdrop_url", "detail_1_url", "detail_2_url")
     def validate_image_url(self, key: str, url: str) -> str:
-        if not url:
-            raise ValueError(f"{key} es obligatorio")
-        parsed = urlparse(url)
-        if parsed.scheme != "https":
-            raise ValueError(f"{key} debe usar HTTPS")
-        if not url.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
-            raise ValueError(f"{key} debe ser una imagen válida (jpg, jpeg, png, webp)")
-        return url
+        return check_image_url(url)
 
     @property
     def sold_tickets(self) -> int:
