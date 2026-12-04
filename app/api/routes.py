@@ -27,7 +27,7 @@ router = APIRouter(prefix="/api/v1/admin", tags=["Admin"])
 # ── Cloudinary ─────────────────────────────────────────────────────────────────
 
 @router.post("/cloudinary/sign", response_model=CloudinarySignResponse)
-async def sign_cloudinary_upload(
+def sign_cloudinary_upload(
     body: CloudinarySignRequest,
     _: User = Depends(get_current_admin),
 ):
@@ -55,17 +55,17 @@ async def sign_cloudinary_upload(
 # ── Movies (cinema_catalog) ────────────────────────────────────────────────────
 
 @router.post("/movies", response_model=MovieResponse, status_code=status.HTTP_201_CREATED)
-async def create_movie(
+def create_movie(
     data: MovieCreate,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin),
 ):
-    movie = await MovieService.create_movie(db, data)
+    movie = MovieService.create_movie(db, data)
     return MovieResponse.from_orm(movie)
 
 
 @router.get("/movies", response_model=List[MovieResponse])
-async def list_movies(
+def list_movies(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     include_inactive: bool = Query(False),
@@ -79,7 +79,7 @@ async def list_movies(
 
 
 @router.get("/movies/{movie_id}", response_model=MovieResponse)
-async def get_movie(
+def get_movie(
     movie_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin),
@@ -91,38 +91,38 @@ async def get_movie(
 
 
 @router.put("/movies/{movie_id}", response_model=MovieResponse)
-async def update_movie(
+def update_movie(
     movie_id: int,
     data: MovieUpdate,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin),
 ):
-    movie = await MovieService.update_movie(db, movie_id, data)
+    movie = MovieService.update_movie(db, movie_id, data)
     if not movie:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Película no encontrada")
     return MovieResponse.from_orm(movie)
 
 
 @router.patch("/movies/{movie_id}/toggle", response_model=MovieResponse)
-async def toggle_movie(
+def toggle_movie(
     movie_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin),
 ):
-    movie = await MovieService.toggle_movie_status(db, movie_id)
+    movie = MovieService.toggle_movie_status(db, movie_id)
     if not movie:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Película no encontrada")
     return MovieResponse.from_orm(movie)
 
 
 @router.post("/movies/{movie_id}/showtimes", response_model=List[ShowtimeResponse])
-async def create_showtimes(
+def create_showtimes(
     movie_id: int,
     data: CreateShowtimesRequest,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin),
 ):
-    showtimes = await MovieService.create_showtimes(
+    showtimes = MovieService.create_showtimes(
         db, movie_id, data.start_date, data.days_count, data.theater_ids,
         hall_number=data.hall_number, hall_template_id=data.hall_template_id,
     )
@@ -130,29 +130,29 @@ async def create_showtimes(
 
 
 @router.delete("/movies/{movie_id}/showtimes/{showtime_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_showtime(
+def delete_showtime(
     movie_id: int,
     showtime_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin),
 ):
-    await MovieService.delete_showtime(db, movie_id, showtime_id)
+    MovieService.delete_showtime(db, movie_id, showtime_id)
 
 
 # ── Theaters (cinema_admin) ─────────────────────────────────────────────────────
 
 @router.post("/theaters", response_model=TheaterResponse, status_code=status.HTTP_201_CREATED)
-async def create_theater(
+def create_theater(
     data: TheaterCreate,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin),
 ):
-    theater = await AdminService.create_theater(db, data.name, data.location, data.description)
+    theater = AdminService.create_theater(db, data.name, data.location, data.description)
     return TheaterResponse.from_orm(theater)
 
 
 @router.get("/theaters", response_model=List[TheaterResponse])
-async def list_theaters(
+def list_theaters(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     include_inactive: bool = Query(False),
@@ -164,13 +164,13 @@ async def list_theaters(
 
 
 @router.patch("/theaters/{theater_id}/toggle", response_model=TheaterResponse)
-async def toggle_theater(
+def toggle_theater(
     theater_id: int,
     db: Session = Depends(get_db),
     _: User = Depends(get_current_admin),
 ):
     """Activar / desactivar un teatro."""
-    theater = await AdminService.toggle_theater_status(db, theater_id)
+    theater = AdminService.toggle_theater_status(db, theater_id)
     if not theater:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Teatro no encontrado")
     return TheaterResponse.from_orm(theater)
@@ -179,34 +179,34 @@ async def toggle_theater(
 # ── Users (cinema_users) ───────────────────────────────────────────────────────
 
 @router.get("/users", response_model=List[UserResponse])
-async def list_users(
+def list_users(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     include_inactive: bool = Query(False),
     search: Optional[str] = Query(None),
     _: User = Depends(get_current_admin),
 ):
-    users = await AdminService.get_users(skip, limit, include_inactive, search)
+    users = AdminService.get_users(skip, limit, include_inactive, search)
     return [UserResponse.from_orm(u) for u in users]
 
 
 @router.get("/users/{user_id}", response_model=UserResponse)
-async def get_user(
+def get_user(
     user_id: int,
     _: User = Depends(get_current_admin),
 ):
-    user = await AdminService.get_user_by_id(user_id)
+    user = AdminService.get_user_by_id(user_id)
     if not user:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Usuario no encontrado")
     return UserResponse.from_orm(user)
 
 
 @router.patch("/users/{user_id}/toggle", response_model=UserResponse)
-async def toggle_user(
+def toggle_user(
     user_id: int,
     current_admin: User = Depends(get_current_admin),
 ):
-    user = await AdminService.toggle_user_status(user_id, current_admin.id)
+    user = AdminService.toggle_user_status(user_id, current_admin.id)
     if not user:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Usuario no encontrado")
     return UserResponse.from_orm(user)
@@ -215,7 +215,7 @@ async def toggle_user(
 # ── Purchases y reportes (HTTP a booking-service) ───────────────────────────────
 
 @router.get("/purchases", response_model=List[PurchaseResponse])
-async def list_purchases(
+def list_purchases(
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     movie_id: Optional[int] = Query(None),
@@ -223,45 +223,45 @@ async def list_purchases(
     purchase_status: Optional[str] = Query(None, alias="status"),
     _: User = Depends(get_current_admin),
 ):
-    purchases = await AdminService.get_purchases(skip, limit, movie_id, user_id, purchase_status)
+    purchases = AdminService.get_purchases(skip, limit, movie_id, user_id, purchase_status)
     return [PurchaseResponse(**p) for p in purchases]
 
 
 @router.get("/purchases/movie/{movie_id}", response_model=List[PurchaseResponse])
-async def purchases_by_movie(
+def purchases_by_movie(
     movie_id: int,
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     _: User = Depends(get_current_admin),
 ):
-    purchases = await AdminService.get_purchases(skip, limit, movie_id=movie_id)
+    purchases = AdminService.get_purchases(skip, limit, movie_id=movie_id)
     return [PurchaseResponse(**p) for p in purchases]
 
 
 @router.get("/purchases/user/{user_id}", response_model=List[PurchaseResponse])
-async def purchases_by_user(
+def purchases_by_user(
     user_id: int,
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
     _: User = Depends(get_current_admin),
 ):
-    purchases = await AdminService.get_purchases(skip, limit, user_id=user_id)
+    purchases = AdminService.get_purchases(skip, limit, user_id=user_id)
     return [PurchaseResponse(**p) for p in purchases]
 
 
 @router.get("/reports/sales", response_model=SalesReport)
-async def sales_report(_: User = Depends(get_current_admin)):
-    return await AdminService.get_sales_report()
+def sales_report(_: User = Depends(get_current_admin)):
+    return AdminService.get_sales_report()
 
 
 @router.get("/reports/by-movie", response_model=MovieSalesReport)
-async def report_by_movie(_: User = Depends(get_current_admin)):
-    return await AdminService.get_report_by_movie()
+def report_by_movie(_: User = Depends(get_current_admin)):
+    return AdminService.get_report_by_movie()
 
 
 @router.get("/reports/by-date", response_model=DateSalesReport)
-async def report_by_date(
+def report_by_date(
     period: str = Query("daily", pattern="^(daily|weekly|monthly)$"),
     _: User = Depends(get_current_admin),
 ):
-    return await AdminService.get_report_by_date(period)
+    return AdminService.get_report_by_date(period)

@@ -76,7 +76,7 @@ app.include_router(router)
 
 
 @app.get("/health", tags=["Health"])
-async def health_check():
+def health_check():
     try:
         with Session(admin_engine) as db:
             db.execute(text("SELECT 1"))
