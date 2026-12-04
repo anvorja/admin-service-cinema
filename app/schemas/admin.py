@@ -1,8 +1,19 @@
 # app/schemas/admin.py
-from typing import Optional, List, Dict, Any
-from pydantic import BaseModel, Field, HttpUrl
+from typing import Annotated, Optional, List, Dict, Any
+from pydantic import AfterValidator, BaseModel, Field, HttpUrl
 from datetime import datetime, date
 from enum import Enum
+
+from app.models.movie import check_image_url
+
+
+def _image(url: HttpUrl) -> HttpUrl:
+    check_image_url(str(url))
+    return url
+
+
+# Se valida al recibir los datos: así responde 422 con el motivo, y no 500 al guardar.
+ImageUrl = Annotated[HttpUrl, AfterValidator(_image)]
 
 
 # ── Enums ──────────────────────────────────────────────────────────────────────
@@ -36,10 +47,10 @@ class MovieCreate(BaseModel):
     release_date: date
     max_capacity: int = Field(default=100, ge=1, le=500)
     available_tickets: int = Field(default=100, ge=0, le=500)
-    poster_url: HttpUrl
-    backdrop_url: HttpUrl
-    detail_1_url: HttpUrl
-    detail_2_url: HttpUrl
+    poster_url: ImageUrl
+    backdrop_url: ImageUrl
+    detail_1_url: ImageUrl
+    detail_2_url: ImageUrl
     theater_ids: Optional[List[int]] = None
 
 
@@ -57,10 +68,10 @@ class MovieUpdate(BaseModel):
     release_date: Optional[date] = None
     max_capacity: Optional[int] = Field(None, ge=1, le=500)
     available_tickets: Optional[int] = Field(None, ge=0, le=500)
-    poster_url: Optional[HttpUrl] = None
-    backdrop_url: Optional[HttpUrl] = None
-    detail_1_url: Optional[HttpUrl] = None
-    detail_2_url: Optional[HttpUrl] = None
+    poster_url: Optional[ImageUrl] = None
+    backdrop_url: Optional[ImageUrl] = None
+    detail_1_url: Optional[ImageUrl] = None
+    detail_2_url: Optional[ImageUrl] = None
 
 
 class MovieResponse(BaseModel):
