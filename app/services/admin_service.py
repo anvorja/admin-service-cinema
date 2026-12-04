@@ -15,6 +15,7 @@ import httpx
 from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.kafka.producer import enqueue, notify
 from app.core.config import settings
 from app.models.user import User
 from app.models.theater import Theater
@@ -94,19 +95,16 @@ class AdminService:
 
         theater = Theater(name=name, location=location, description=description)
         db.add(theater)
+        db.flush()
+        enqueue(db, "theater.created", {
+            "theater_id": theater.id,
+            "name": theater.name,
+            "location": theater.location,
+            "description": theater.description,
+        }, key=str(theater.id))
         db.commit()
+        notify()
         db.refresh(theater)
-
-        try:
-            from app.kafka.producer import publish_event
-            await publish_event("theater.created", {
-                "theater_id": theater.id,
-                "name": theater.name,
-                "location": theater.location,
-                "description": theater.description,
-            }, key=str(theater.id))
-        except Exception as e:
-            logger.warning("No se pudo publicar theater.created: %s", e)
 
         return theater
 
@@ -128,18 +126,13 @@ class AdminService:
         if not theater:
             return None
         theater.is_active = not theater.is_active
+        enqueue(
+            catalog_db, "theater.toggled",
+            {"theater_id": theater.id, "is_active": theater.is_active}, key=str(theater.id),
+        )
         catalog_db.commit()
+        notify()
         catalog_db.refresh(theater)
-
-        try:
-            from app.kafka.producer import publish_event
-            await publish_event(
-                "theater.toggled",
-                {"theater_id": theater.id, "is_active": theater.is_active},
-                key=str(theater.id),
-            )
-        except Exception as e:
-            logger.warning("No se pudo publicar theater.toggled: %s", e)
 
         return theater
 

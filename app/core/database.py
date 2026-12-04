@@ -46,5 +46,5 @@ def init_schema() -> None:
     catalog-service. Idempotente: no hace nada si las tablas ya existen.
     """
     # Importa los modelos para que se registren en Base.metadata antes de crear
-    from app.models import movie, theater  # noqa: F401
+    from app.models import movie, outbox, theater  # noqa: F401
     Base.metadata.create_all(bind=admin_engine)
