@@ -1,4 +1,5 @@
 # app/main.py
+import asyncio
 import logging
 import time
 import uuid
@@ -24,12 +25,16 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    from app.kafka.producer import start_producer, stop_producer
+    from app.kafka.producer import run_outbox
     logger.info("Admin Service starting...")
     init_schema()
-    await start_producer()
+    outbox_task = asyncio.create_task(run_outbox())
     yield
-    await stop_producer()
+    outbox_task.cancel()
+    try:
+        await outbox_task
+    except asyncio.CancelledError:
+        pass
     logger.info("Admin Service shutting down")
 
 

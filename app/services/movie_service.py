@@ -9,6 +9,7 @@ from app.models.movie import Movie, MovieStatus
 from app.models.theater import TheaterMovie, MovieShowtime, ShowtimeFormat
 from app.schemas.admin import MovieCreate, MovieUpdate
 from app.core.cache import cache
+from app.kafka.producer import enqueue, notify
 
 
 class MovieService:
@@ -42,15 +43,10 @@ class MovieService:
             detail_2_url=str(data.detail_2_url),
         )
         db.add(movie)
-        db.commit()
-        db.refresh(movie)
+        db.flush()
 
         if data.theater_ids:
             MovieService._assign_theaters(db, movie.id, data.theater_ids)
-
-        # Reload with relations so .theaters property works
-        db.refresh(movie)
-        cache.delete_pattern("home:*")
 
         # Publicar movie.created para que booking-service (copia mínima) y
         # catalog-service (copia completa, para la ficha de la película)
@@ -60,32 +56,31 @@ class MovieService:
         # caso 1 — el payload es deliberadamente el Movie completo: antes
         # solo alimentaba a booking-service (que usa un subconjunto), ahora
         # también es la única fuente de verdad para el catálogo de catalog-service.
-        try:
-            from app.kafka.producer import publish_event
-            await publish_event("movie.created", {
-                "movie_id":          movie.id,
-                "title":             movie.title,
-                "description":       movie.description,
-                "genre":             movie.genre,
-                "duration":          movie.duration,
-                "rating":            movie.rating,
-                "price":             float(movie.price),
-                "director":          movie.director,
-                "country":           movie.country,
-                "status":            movie.status.name,
-                "is_presale":        movie.is_presale,
-                "release_date":      movie.release_date.isoformat(),
-                "available_tickets": movie.available_tickets,
-                "max_capacity":      movie.max_capacity,
-                "poster_url":        movie.poster_url,
-                "backdrop_url":      movie.backdrop_url,
-                "detail_1_url":      movie.detail_1_url,
-                "detail_2_url":      movie.detail_2_url,
-                "theater_ids":       data.theater_ids or [],
-            }, key=str(movie.id))
-        except Exception as e:
-            import logging
-            logging.getLogger(__name__).warning("No se pudo publicar movie.created: %s", e)
+        enqueue(db, "movie.created", {
+            "movie_id":          movie.id,
+            "title":             movie.title,
+            "description":       movie.description,
+            "genre":             movie.genre,
+            "duration":          movie.duration,
+            "rating":            movie.rating,
+            "price":             float(movie.price),
+            "director":          movie.director,
+            "country":           movie.country,
+            "status":            movie.status.name,
+            "is_presale":        movie.is_presale,
+            "release_date":      movie.release_date.isoformat(),
+            "available_tickets": movie.available_tickets,
+            "max_capacity":      movie.max_capacity,
+            "poster_url":        movie.poster_url,
+            "backdrop_url":      movie.backdrop_url,
+            "detail_1_url":      movie.detail_1_url,
+            "detail_2_url":      movie.detail_2_url,
+            "theater_ids":       data.theater_ids or [],
+        }, key=str(movie.id))
+        db.commit()
+        notify()
+        db.refresh(movie)
+        cache.delete_pattern("home:*")
 
         return movie
 
@@ -98,7 +93,7 @@ class MovieService:
             ).first()
             if not exists:
                 db.add(TheaterMovie(theater_id=theater_id, movie_id=movie_id))
-        db.commit()
+        db.flush()
 
     @staticmethod
     def get_movies(
@@ -166,18 +161,13 @@ class MovieService:
                 # crudo, así que hay que mandarle el nombre explícitamente.
                 changed[field] = MovieStatus(value).name if field == "status" and value else value
 
+        # booking-service y catalog-service aplican el cambio en su copia
+        if changed:
+            enqueue(db, "movie.updated", {"movie_id": movie_id, **changed}, key=str(movie_id))
         db.commit()
+        notify()
         db.refresh(movie)
         cache.delete_pattern("home:*")
-
-        # Publicar movie.updated para que booking-service y catalog-service sincronicen
-        if changed:
-            try:
-                from app.kafka.producer import publish_event
-                await publish_event("movie.updated", {"movie_id": movie_id, **changed}, key=str(movie_id))
-            except Exception as e:
-                import logging
-                logging.getLogger(__name__).warning("No se pudo publicar movie.updated: %s", e)
 
         return movie
 
@@ -186,21 +176,15 @@ class MovieService:
         movie = db.query(Movie).filter(Movie.id == movie_id).first()
         if not movie:
             return None
-        was_active = movie.is_active
         movie.is_active = not movie.is_active
+        if movie.is_active:
+            enqueue(db, "movie.updated", {"movie_id": movie_id, "is_active": True}, key=str(movie_id))
+        else:
+            enqueue(db, "movie.deactivated", {"movie_id": movie_id}, key=str(movie_id))
         db.commit()
+        notify()
         db.refresh(movie)
         cache.delete_pattern("home:*")
-
-        # Publicar movie.deactivated cuando se desactiva, para que booking-service
-        # marque la película como inactiva en su tabla local y bloquee nuevas compras.
-        if was_active and not movie.is_active:
-            try:
-                from app.kafka.producer import publish_event
-                await publish_event("movie.deactivated", {"movie_id": movie_id}, key=str(movie_id))
-            except Exception as e:
-                import logging
-                logging.getLogger(__name__).warning("No se pudo publicar movie.deactivated: %s", e)
 
         return movie
 
@@ -253,30 +237,25 @@ class MovieService:
                         db.add(showtime)
                         created.append(showtime)
 
-        db.commit()
+        db.flush()
         for st in created:
             db.refresh(st)
-
-        if created:
-            from app.kafka.producer import publish_event
-            import logging
-            logger = logging.getLogger(__name__)
-            for st in created:
-                try:
-                    await publish_event("showtime.created", {
-                        "showtime_id": st.id,
-                        "movie_id":    st.movie_id,
-                        "theater_id":  st.theater_id,
-                        "show_date":   st.show_date.isoformat(),
-                        "show_time":   st.show_time,
-                        "format":      st.format.name,  # Postgres guarda el nombre, no .value — ver update_movie
-                        "capacity":    st.capacity,
-                        "available_tickets": st.available_tickets,
-                        "hall_number": st.hall_number,
-                        "hall_template_id": st.hall_template_id,
-                    }, key=str(st.movie_id))
-                except Exception as e:
-                    logger.warning("No se pudo publicar showtime.created (id=%s): %s", st.id, e)
+            enqueue(db, "showtime.created", {
+                "showtime_id": st.id,
+                "movie_id":    st.movie_id,
+                "theater_id":  st.theater_id,
+                "show_date":   st.show_date.isoformat(),
+                "show_time":   st.show_time,
+                "format":      st.format.name,  # Postgres guarda el nombre, no .value — ver update_movie
+                "capacity":    st.capacity,
+                "available_tickets": st.available_tickets,
+                "hall_number": st.hall_number,
+                "hall_template_id": st.hall_template_id,
+            }, key=str(st.movie_id))
+        db.commit()
+        notify()
+        for st in created:
+            db.refresh(st)
 
         return created
 
@@ -289,14 +268,6 @@ class MovieService:
         if not showtime:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Showtime no encontrado")
         db.delete(showtime)
+        enqueue(db, "showtime.deleted", {"showtime_id": showtime_id, "movie_id": movie_id}, key=str(movie_id))
         db.commit()
-
-        try:
-            from app.kafka.producer import publish_event
-            await publish_event("showtime.deleted", {
-                "showtime_id": showtime_id,
-                "movie_id": movie_id,
-            }, key=str(movie_id))
-        except Exception as e:
-            import logging
-            logging.getLogger(__name__).warning("No se pudo publicar showtime.deleted: %s", e)
+        notify()
