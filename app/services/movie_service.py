@@ -15,7 +15,7 @@ from app.kafka.producer import enqueue, notify
 class MovieService:
 
     @staticmethod
-    async def create_movie(db: Session, data: MovieCreate) -> Movie:
+    def create_movie(db: Session, data: MovieCreate) -> Movie:
         existing = db.query(Movie).filter(Movie.title.ilike(data.title.strip())).first()
         if existing:
             raise HTTPException(
@@ -126,7 +126,7 @@ class MovieService:
         return q.first()
 
     @staticmethod
-    async def update_movie(db: Session, movie_id: int, data: MovieUpdate) -> Optional[Movie]:
+    def update_movie(db: Session, movie_id: int, data: MovieUpdate) -> Optional[Movie]:
         movie = db.query(Movie).filter(Movie.id == movie_id).first()
         if not movie:
             return None
@@ -172,7 +172,7 @@ class MovieService:
         return movie
 
     @staticmethod
-    async def toggle_movie_status(db: Session, movie_id: int) -> Optional[Movie]:
+    def toggle_movie_status(db: Session, movie_id: int) -> Optional[Movie]:
         movie = db.query(Movie).filter(Movie.id == movie_id).first()
         if not movie:
             return None
@@ -189,7 +189,7 @@ class MovieService:
         return movie
 
     @staticmethod
-    async def create_showtimes(
+    def create_showtimes(
         db: Session,
         movie_id: int,
         start_date: date,
@@ -260,7 +260,7 @@ class MovieService:
         return created
 
     @staticmethod
-    async def delete_showtime(db: Session, movie_id: int, showtime_id: int) -> None:
+    def delete_showtime(db: Session, movie_id: int, showtime_id: int) -> None:
         showtime = db.query(MovieShowtime).filter(
             MovieShowtime.id == showtime_id,
             MovieShowtime.movie_id == movie_id,

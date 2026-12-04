@@ -11,7 +11,7 @@ from app.models.user import User
 security = HTTPBearer()
 
 
-async def get_current_user(
+def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ) -> User:
     """
@@ -45,9 +45,9 @@ async def get_current_user(
 
     data = redis_client.get_cached_user_profile(user_email)
     if data is None:
-        async with httpx.AsyncClient(timeout=5.0) as client:
+        with httpx.Client(timeout=5.0) as client:
             try:
-                resp = await client.get(
+                resp = client.get(
                     f"{settings.USER_SERVICE_URL}/api/v1/users/internal/lookup",
                     params={"email": user_email},
                     headers={"X-Internal-Token": settings.INTERNAL_SERVICE_TOKEN},
@@ -66,7 +66,7 @@ async def get_current_user(
     return User(**data)
 
 
-async def get_current_admin(current_user: User = Depends(get_current_user)) -> User:
+def get_current_admin(current_user: User = Depends(get_current_user)) -> User:
     if not current_user.is_admin:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Not enough permissions")
     return current_user

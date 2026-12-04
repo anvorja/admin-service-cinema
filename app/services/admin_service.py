@@ -30,7 +30,7 @@ class AdminService:
     # ── Users (HTTP a user-service, dueño de cinema_users) ──────────────────────
 
     @staticmethod
-    async def get_users(
+    def get_users(
         skip: int = 0,
         limit: int = 20,
         include_inactive: bool = False,
@@ -39,8 +39,8 @@ class AdminService:
         params: Dict[str, Any] = {"skip": skip, "limit": limit, "include_inactive": include_inactive}
         if search:
             params["search"] = search
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.get(
                 f"{settings.USER_SERVICE_URL}/api/v1/users/internal",
                 params=params,
                 headers=_INTERNAL_HEADERS,
@@ -50,9 +50,9 @@ class AdminService:
         return [User(**item) for item in resp.json()]
 
     @staticmethod
-    async def get_user_by_id(user_id: int) -> Optional[User]:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
+    def get_user_by_id(user_id: int) -> Optional[User]:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.get(
                 f"{settings.USER_SERVICE_URL}/api/v1/users/internal/{user_id}",
                 headers=_INTERNAL_HEADERS,
             )
@@ -63,7 +63,7 @@ class AdminService:
         return User(**resp.json())
 
     @staticmethod
-    async def toggle_user_status(user_id: int, admin_id: int) -> Optional[User]:
+    def toggle_user_status(user_id: int, admin_id: int) -> Optional[User]:
         """
         Activa / desactiva un usuario. user-service aplica el cambio en
         cinema_users y publica user.deactivated si corresponde — este
@@ -74,8 +74,8 @@ class AdminService:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, "No puedes deshabilitar tu propia cuenta"
             )
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.patch(
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.patch(
                 f"{settings.USER_SERVICE_URL}/api/v1/users/internal/{user_id}/toggle",
                 headers=_INTERNAL_HEADERS,
             )
@@ -88,7 +88,7 @@ class AdminService:
     # ── Theaters (cinema_admin — publica theater.* para catalog-service) ────────
 
     @staticmethod
-    async def create_theater(db: Session, name: str, location: str, description: Optional[str]) -> Theater:
+    def create_theater(db: Session, name: str, location: str, description: Optional[str]) -> Theater:
         existing = db.query(Theater).filter(Theater.name == name).first()
         if existing:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Teatro '{name}' ya existe")
@@ -121,7 +121,7 @@ class AdminService:
         return q.offset(skip).limit(limit).all()
 
     @staticmethod
-    async def toggle_theater_status(catalog_db: Session, theater_id: int) -> Optional[Theater]:
+    def toggle_theater_status(catalog_db: Session, theater_id: int) -> Optional[Theater]:
         theater = catalog_db.query(Theater).filter(Theater.id == theater_id).first()
         if not theater:
             return None
@@ -139,7 +139,7 @@ class AdminService:
     # ── Purchases y reportes (HTTP a booking-service, dueño de cinema_booking) ──
 
     @staticmethod
-    async def get_purchases(
+    def get_purchases(
         skip: int = 0,
         limit: int = 20,
         movie_id: Optional[int] = None,
@@ -153,8 +153,8 @@ class AdminService:
             params["user_id"] = user_id
         if purchase_status:
             params["status"] = purchase_status
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.get(
                 f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/purchases",
                 params=params,
                 headers=_INTERNAL_HEADERS,
@@ -164,9 +164,9 @@ class AdminService:
         return resp.json()
 
     @staticmethod
-    async def get_sales_report() -> Dict[str, Any]:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
+    def get_sales_report() -> Dict[str, Any]:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.get(
                 f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/reports/sales",
                 headers=_INTERNAL_HEADERS,
             )
@@ -175,9 +175,9 @@ class AdminService:
         return resp.json()
 
     @staticmethod
-    async def get_report_by_movie() -> Dict[str, Any]:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
+    def get_report_by_movie() -> Dict[str, Any]:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.get(
                 f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/reports/by-movie",
                 headers=_INTERNAL_HEADERS,
             )
@@ -186,9 +186,9 @@ class AdminService:
         return resp.json()
 
     @staticmethod
-    async def get_report_by_date(period: str = "daily") -> Dict[str, Any]:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
+    def get_report_by_date(period: str = "daily") -> Dict[str, Any]:
+        with httpx.Client(timeout=10.0) as client:
+            resp = client.get(
                 f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/reports/by-date",
                 params={"period": period},
                 headers=_INTERNAL_HEADERS,
