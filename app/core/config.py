@@ -1,4 +1,6 @@
 # app/core/config.py
+from pydantic import Field
+from typing import Literal
 from typing import Any, List
 from pydantic import field_validator
 from pydantic_settings import BaseSettings
@@ -26,8 +28,9 @@ class Settings(BaseSettings):
     # booking-service. Debe coincidir con INTERNAL_SERVICE_TOKEN allá.
     INTERNAL_SERVICE_TOKEN: str = ""
 
-    JWT_SECRET: str
-    JWT_ALGORITHM: str = "HS256"
+    # Con una clave corta o vacía se podrían falsificar tokens: no arranca.
+    JWT_SECRET: str = Field(min_length=32)
+    JWT_ALGORITHM: Literal["HS256", "HS384", "HS512"] = "HS256"
 
     REDIS_URL: str = ""
 
