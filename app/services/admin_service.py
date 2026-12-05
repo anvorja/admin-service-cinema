@@ -25,6 +25,16 @@ logger = logging.getLogger(__name__)
 _INTERNAL_HEADERS = {"X-Internal-Token": settings.INTERNAL_SERVICE_TOKEN}
 
 
+def _call(method: str, url: str, **kwargs) -> httpx.Response:
+    """Llama a user-service o booking-service. Si no contesta, 503 en vez de un error 500 sin explicación."""
+    with httpx.Client(timeout=10.0) as client:
+        try:
+            return client.request(method, url, headers=_INTERNAL_HEADERS, **kwargs)
+        except httpx.TransportError:
+            service = "user-service" if url.startswith(settings.USER_SERVICE_URL) else "booking-service"
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"{service} no disponible")
+
+
 class AdminService:
 
     # ── Users (HTTP a user-service, dueño de cinema_users) ──────────────────────
@@ -39,23 +49,14 @@ class AdminService:
         params: Dict[str, Any] = {"skip": skip, "limit": limit, "include_inactive": include_inactive}
         if search:
             params["search"] = search
-        with httpx.Client(timeout=10.0) as client:
-            resp = client.get(
-                f"{settings.USER_SERVICE_URL}/api/v1/users/internal",
-                params=params,
-                headers=_INTERNAL_HEADERS,
-            )
+        resp = _call("GET", f"{settings.USER_SERVICE_URL}/api/v1/users/internal", params=params)
         if resp.status_code != status.HTTP_200_OK:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Error al consultar usuarios")
         return [User(**item) for item in resp.json()]
 
     @staticmethod
     def get_user_by_id(user_id: int) -> Optional[User]:
-        with httpx.Client(timeout=10.0) as client:
-            resp = client.get(
-                f"{settings.USER_SERVICE_URL}/api/v1/users/internal/{user_id}",
-                headers=_INTERNAL_HEADERS,
-            )
+        resp = _call("GET", f"{settings.USER_SERVICE_URL}/api/v1/users/internal/{user_id}")
         if resp.status_code == status.HTTP_404_NOT_FOUND:
             return None
         if resp.status_code != status.HTTP_200_OK:
@@ -74,11 +75,7 @@ class AdminService:
             raise HTTPException(
                 status.HTTP_400_BAD_REQUEST, "No puedes deshabilitar tu propia cuenta"
             )
-        with httpx.Client(timeout=10.0) as client:
-            resp = client.patch(
-                f"{settings.USER_SERVICE_URL}/api/v1/users/internal/{user_id}/toggle",
-                headers=_INTERNAL_HEADERS,
-            )
+        resp = _call("PATCH", f"{settings.USER_SERVICE_URL}/api/v1/users/internal/{user_id}/toggle")
         if resp.status_code == status.HTTP_404_NOT_FOUND:
             return None
         if resp.status_code != status.HTTP_200_OK:
@@ -153,46 +150,28 @@ class AdminService:
             params["user_id"] = user_id
         if purchase_status:
             params["status"] = purchase_status
-        with httpx.Client(timeout=10.0) as client:
-            resp = client.get(
-                f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/purchases",
-                params=params,
-                headers=_INTERNAL_HEADERS,
-            )
+        resp = _call("GET", f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/purchases", params=params)
         if resp.status_code != status.HTTP_200_OK:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Error al consultar compras")
         return resp.json()
 
     @staticmethod
     def get_sales_report() -> Dict[str, Any]:
-        with httpx.Client(timeout=10.0) as client:
-            resp = client.get(
-                f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/reports/sales",
-                headers=_INTERNAL_HEADERS,
-            )
+        resp = _call("GET", f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/reports/sales")
         if resp.status_code != status.HTTP_200_OK:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Error al consultar el reporte de ventas")
         return resp.json()
 
     @staticmethod
     def get_report_by_movie() -> Dict[str, Any]:
-        with httpx.Client(timeout=10.0) as client:
-            resp = client.get(
-                f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/reports/by-movie",
-                headers=_INTERNAL_HEADERS,
-            )
+        resp = _call("GET", f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/reports/by-movie")
         if resp.status_code != status.HTTP_200_OK:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Error al consultar el reporte por película")
         return resp.json()
 
     @staticmethod
     def get_report_by_date(period: str = "daily") -> Dict[str, Any]:
-        with httpx.Client(timeout=10.0) as client:
-            resp = client.get(
-                f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/reports/by-date",
-                params={"period": period},
-                headers=_INTERNAL_HEADERS,
-            )
+        resp = _call("GET", f"{settings.BOOKING_SERVICE_URL}/api/v1/purchases/internal/admin/reports/by-date", params={"period": period})
         if resp.status_code != status.HTTP_200_OK:
             raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Error al consultar el reporte por fecha")
         return resp.json()

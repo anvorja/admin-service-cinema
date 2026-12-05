@@ -6,7 +6,7 @@ from sqlalchemy import or_
 from fastapi import HTTPException, status
 
 from app.models.movie import Movie, MovieStatus
-from app.models.theater import TheaterMovie, MovieShowtime, ShowtimeFormat
+from app.models.theater import Theater, TheaterMovie, MovieShowtime, ShowtimeFormat
 from app.schemas.admin import MovieCreate, MovieUpdate
 from app.core.cache import cache
 from app.kafka.producer import enqueue, notify
@@ -85,7 +85,16 @@ class MovieService:
         return movie
 
     @staticmethod
+    def _check_theaters(db: Session, theater_ids: List[int]) -> None:
+        """400 si alguno no existe: si no, la clave foránea falla al guardar y responde 500."""
+        found = {t for (t,) in db.query(Theater.id).filter(Theater.id.in_(theater_ids))}
+        missing = sorted(set(theater_ids) - found)
+        if missing:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, f"No existen los teatros {missing}")
+
+    @staticmethod
     def _assign_theaters(db: Session, movie_id: int, theater_ids: List[int]) -> None:
+        MovieService._check_theaters(db, theater_ids)
         for theater_id in theater_ids:
             exists = db.query(TheaterMovie).filter(
                 TheaterMovie.theater_id == theater_id,
@@ -204,6 +213,8 @@ class MovieService:
 
         if not theater_ids:
             theater_ids = [tm.theater_id for tm in movie.theater_movies if tm.is_active]
+        else:
+            MovieService._check_theaters(db, theater_ids)
 
         standard_times = [
             {"time": "12:30", "format": ShowtimeFormat.TWO_D_DUBBED},
