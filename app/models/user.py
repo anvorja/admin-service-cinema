@@ -15,6 +15,7 @@ from pydantic import BaseModel as PydanticModel
 class UserRole(str, enum.Enum):
     ADMIN = "admin"
     CUSTOMER = "customer"
+    SCANNER = "scanner"
 
 
 class User(PydanticModel):

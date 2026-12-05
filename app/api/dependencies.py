@@ -38,7 +38,8 @@ def get_current_user(
     try:
         payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
         user_email: str = payload.get("sub")
-        if not user_email:
+        # El refresh dura 7 días: solo sirve en auth-service para pedir un access nuevo.
+        if not user_email or payload.get("type", "access") != "access":
             raise credentials_exception
     except JWTError:
         raise credentials_exception
