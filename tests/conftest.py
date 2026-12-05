@@ -4,11 +4,9 @@ tablas y Redis. Se fijan aquí, encima de cualquier variable o .env, para no toc
 user-service y booking-service se simulan. En CI son los contenedores del job; en local, los del README (Pruebas).
 """
 import os
-from datetime import datetime, timedelta, timezone
 
 os.environ["DATABASE_URL_ADMIN"] = os.environ.get("TEST_DATABASE_URL", "postgresql://ci:ci@localhost:5432/ci")
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://localhost:6379/15")
-os.environ["JWT_SECRET"] = "secreto-de-pruebas-de-32-caracteres-minimo"
 os.environ["INTERNAL_SERVICE_TOKEN"] = "interno-de-pruebas"
 os.environ["USER_SERVICE_URL"] = "http://user.pruebas"
 os.environ["BOOKING_SERVICE_URL"] = "http://booking.pruebas"
@@ -19,7 +17,6 @@ os.environ["KAFKA_ENABLED"] = "false"
 import httpx  # noqa: E402
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
-import jwt  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from app.core import redis_client  # noqa: E402
@@ -28,6 +25,7 @@ from app.core.database import AdminSession, admin_engine, init_schema  # noqa: E
 from app.main import app  # noqa: E402
 from app.models.base import Base  # noqa: E402
 from app.models.outbox import OutboxEvent  # noqa: E402
+from tests import claves  # noqa: E402
 
 ADMIN = {
     "id": 1, "email": "admin@cinemaplus.co", "phone": "3001234567", "first_name": "Ada", "last_name": "Admin",
@@ -113,8 +111,13 @@ def client(servicios):
 
 
 def token(email="admin@cinemaplus.co", tipo="access", minutos=30):
-    exp = datetime.now(timezone.utc) + timedelta(minutes=minutos)
-    return jwt.encode({"sub": email, "type": tipo, "exp": exp}, "secreto-de-pruebas-de-32-caracteres-minimo", algorithm="HS256")
+    return claves.token(email, tipo, minutos)
+
+
+@pytest.fixture(autouse=True)
+def jwks(monkeypatch):
+    """La clave pública de las pruebas, en lugar del JWKS de auth-service."""
+    return claves.instalar(monkeypatch)
 
 
 def bearer(valor=None):

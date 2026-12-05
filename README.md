@@ -63,7 +63,7 @@ Solo publica — no consume nada. Todos van con `key` = id de la entidad (garant
 | `USER_SERVICE_URL` | URL de `user-service` — resuelve auth/autorización del panel y el CRUD de usuarios (default local: `http://user-service:8008`) |
 | `BOOKING_SERVICE_URL` | URL de `booking-service` — compras y reportes de ventas (default local: `http://booking-service:8004`) |
 | `INTERNAL_SERVICE_TOKEN` | Header `X-Internal-Token` en las llamadas a `user-service`/`booking-service` — debe coincidir con el mismo valor allá |
-| `JWT_SECRET` / `JWT_ALGORITHM` | Validar el token del admin — debe coincidir con `auth-service` |
+| `JWT_JWKS_URL` / `JWT_ISSUER` | Dónde `auth-service` publica la clave pública con que se valida el token del admin (RS256) y el emisor que se exige |
 | `REDIS_URL` | Blacklist de tokens invalidados + caché corta (60s) de perfiles resueltos desde `user-service` |
 | `KAFKA_ENABLED` / `KAFKA_BOOTSTRAP_SERVERS` / `KAFKA_API_KEY` / `KAFKA_API_SECRET` | Publicación de eventos (Confluent Cloud) |
 | `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` / `CLOUDINARY_UPLOAD_PRESET` | Firmar subidas de imágenes |
