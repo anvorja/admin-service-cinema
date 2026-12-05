@@ -2,7 +2,7 @@
 import httpx
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from jose import JWTError, jwt
+import jwt
 
 from app.core.config import settings
 from app.core import redis_client
@@ -36,12 +36,13 @@ def get_current_user(
         )
 
     try:
-        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM])
+        payload = jwt.decode(token, settings.JWT_SECRET, algorithms=[settings.JWT_ALGORITHM],
+                             options={"require": ["exp", "sub", "type"]})
         user_email: str = payload.get("sub")
         # El refresh dura 7 días: solo sirve en auth-service para pedir un access nuevo.
-        if not user_email or payload.get("type", "access") != "access":
+        if not user_email or payload.get("type") != "access":
             raise credentials_exception
-    except JWTError:
+    except jwt.InvalidTokenError:
         raise credentials_exception
 
     data = redis_client.get_cached_user_profile(user_email)

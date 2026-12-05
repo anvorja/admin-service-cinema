@@ -95,3 +95,17 @@ def test_firma_de_cloudinary(client):
     base = f"folder=cinema/movies&public_id=dune&timestamp={firma['timestamp']}&upload_preset=cinema"
     assert firma["signature"] == hashlib.sha1((base + "secreto-cloudinary-de-pruebas").encode()).hexdigest()
     assert firma["timestamp"] >= antes and firma["api_key"] == "llave-de-pruebas"
+
+
+def _sin(campo):
+    """Un token bien firmado al que le falta un claim."""
+    import jwt
+    from datetime import datetime, timedelta, timezone
+    claims = {"sub": "admin@cinemaplus.co", "type": "access", "exp": datetime.now(timezone.utc) + timedelta(minutes=30)}
+    del claims[campo]
+    return jwt.encode(claims, "secreto-de-pruebas-de-32-caracteres-minimo", algorithm="HS256")
+
+
+def test_token_sin_tipo_o_sin_vencimiento_no_abre_el_panel(client):
+    for campo in ("type", "exp"):
+        assert client.get("/api/v1/admin/theaters", headers=bearer(_sin(campo))).status_code == 401, campo
