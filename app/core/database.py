@@ -67,3 +67,4 @@ def init_schema() -> None:
     from app.models import movie, outbox, theater  # noqa: F401
     with one_at_a_time():
         Base.metadata.create_all(bind=admin_engine)
+        outbox.upgrade_outbox(admin_engine)

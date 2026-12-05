@@ -10,6 +10,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.telemetry import kafka_headers, trace_context
 from app.core.database import BackgroundSession
 from app.models.outbox import OutboxEvent
 
@@ -32,7 +33,8 @@ def enqueue(db: Session, topic: str, payload: dict[str, Any], key: str) -> None:
     Deja el evento en la transacción de quien llama; sale después de su commit.
     key (el id de la entidad) fija la partición: sus eventos llegan en orden.
     """
-    db.add(OutboxEvent(topic=topic, key=key, payload=json.loads(json.dumps(payload, default=str))))
+    db.add(OutboxEvent(topic=topic, key=key, payload=json.loads(json.dumps(payload, default=str)),
+                       trace_context=trace_context()))
 
 
 def notify() -> None:
@@ -87,7 +89,9 @@ async def _publish_pending() -> int:
         try:
             for event in events:
                 producer = await _get_producer()
-                await asyncio.wait_for(producer.send_and_wait(event.topic, event.payload, key=event.key.encode()), _SEND_TIMEOUT_SECONDS)
+                headers = kafka_headers(event.trace_context or {})
+                await asyncio.wait_for(producer.send_and_wait(event.topic, event.payload, key=event.key.encode(),
+                                                              headers=headers), _SEND_TIMEOUT_SECONDS)
                 logger.info("Evento publicado | topic=%s | id=%s", event.topic, event.id)
                 db.delete(event)
         finally:

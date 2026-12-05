@@ -2,7 +2,6 @@
 import asyncio
 import logging
 import time
-import uuid
 
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
@@ -15,11 +14,9 @@ from app.core.config import settings
 from app.core.database import admin_engine, init_schema
 from app.core.cache import cache
 from app.api.routes import router
+from app.core import telemetry
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-)
+telemetry.setup_logging()
 logger = logging.getLogger(__name__)
 
 
@@ -47,6 +44,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+telemetry.setup(app, "admin-service")
+
 # Métricas de Prometheus (latencia/conteo por endpoint) en /metrics
 Instrumentator().instrument(app).expose(app)
 
@@ -61,14 +60,11 @@ app.add_middleware(
 
 @app.middleware("http")
 async def logging_middleware(request: Request, call_next):
-    request_id = str(uuid.uuid4())[:8]
+    # El id de la petición es el trace_id: va en cada línea de log y vuelve en X-Request-Id (app/core/telemetry.py).
     start = time.time()
-    logger.info("[%s] %s %s", request_id, request.method, request.url.path)
+    logger.info("%s %s", request.method, request.url.path)
     response = await call_next(request)
-    logger.info(
-        "[%s] %s | %.2fs", request_id, response.status_code, time.time() - start
-    )
-    response.headers["X-Request-ID"] = request_id
+    logger.info("%s | %.2fs", response.status_code, time.time() - start)
     return response
 
 
