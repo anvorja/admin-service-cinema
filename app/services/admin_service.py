@@ -16,6 +16,7 @@ from fastapi import HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.kafka.producer import enqueue, notify
+from app.core import http
 from app.core.config import settings
 from app.models.user import User
 from app.models.theater import Theater
@@ -26,13 +27,15 @@ _INTERNAL_HEADERS = {"X-Internal-Token": settings.INTERNAL_SERVICE_TOKEN}
 
 
 def _call(method: str, url: str, **kwargs) -> httpx.Response:
-    """Llama a user-service o booking-service. Si no contesta, 503 en vez de un error 500 sin explicación."""
-    with httpx.Client(timeout=10.0) as client:
-        try:
-            return client.request(method, url, headers=_INTERNAL_HEADERS, **kwargs)
-        except httpx.TransportError:
-            service = "user-service" if url.startswith(settings.USER_SERVICE_URL) else "booking-service"
-            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"{service} no disponible")
+    """
+    Llama a user-service o booking-service, con reintentos (app/core/http.py). Si no contesta, 503 en vez de un error
+    500 sin explicación.
+    """
+    try:
+        return http.request(method, url, headers=_INTERNAL_HEADERS, **kwargs)
+    except httpx.TransportError:
+        service = "user-service" if url.startswith(settings.USER_SERVICE_URL) else "booking-service"
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, f"{service} no disponible")
 
 
 class AdminService:

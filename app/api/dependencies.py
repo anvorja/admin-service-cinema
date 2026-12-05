@@ -5,7 +5,7 @@ from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 import jwt
 
 from app.core.config import settings
-from app.core import redis_client
+from app.core import http, redis_client
 from app.models.user import User
 
 security = HTTPBearer()
@@ -47,15 +47,16 @@ def get_current_user(
 
     data = redis_client.get_cached_user_profile(user_email)
     if data is None:
-        with httpx.Client(timeout=5.0) as client:
-            try:
-                resp = client.get(
-                    f"{settings.USER_SERVICE_URL}/api/v1/users/internal/lookup",
-                    params={"email": user_email},
-                    headers={"X-Internal-Token": settings.INTERNAL_SERVICE_TOKEN},
-                )
-            except httpx.TransportError:
-                raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "user-service no disponible")
+        try:
+            resp = http.request(
+                "GET",
+                f"{settings.USER_SERVICE_URL}/api/v1/users/internal/lookup",
+                timeout=5.0,
+                params={"email": user_email},
+                headers={"X-Internal-Token": settings.INTERNAL_SERVICE_TOKEN},
+            )
+        except httpx.TransportError:
+            raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "user-service no disponible")
         if resp.status_code == status.HTTP_404_NOT_FOUND:
             raise credentials_exception
         if resp.status_code != status.HTTP_200_OK:
