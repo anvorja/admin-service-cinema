@@ -23,6 +23,7 @@ from jose import jwt  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 from app.core import redis_client  # noqa: E402
+from app.core.cache import cache  # noqa: E402
 from app.core.database import AdminSession, admin_engine, init_schema  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models.base import Base  # noqa: E402
@@ -53,8 +54,10 @@ def _limpio():
         conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
     redis_client._client = None
     redis_client._get_client().flushdb()
+    cache._client, cache._available, cache._retry_at = None, None, 0.0
     yield
     redis_client._client = None
+    cache._client, cache._available, cache._retry_at = None, None, 0.0
 
 
 @pytest.fixture
